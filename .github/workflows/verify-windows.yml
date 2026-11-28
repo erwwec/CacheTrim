@@ -2,7 +2,7 @@ name: Verify Windows build
 
 on:
   push:
-    branches: [main, 'test/claude-v2-voice', 'test/claude-v2-window', 'fix/liquid-glass-wpf', 'fix/update-history-safety', 'feat/safe-cleanup-lyrics', 'feat/offline-pet-progress', 'fix/update-progress-notices', 'feat/system-insights', 'fix/diagnostics-design', 'feat/claude-slider-v2', 'feat/claude-custom-commands', 'feat/commands-redesign', 'feat/commands-actions', 'feat/commands-complete', 'fix/commands-menu-design', 'feat/remove-claude-command-templates', 'feat/windows-cleanup-tools', 'release/v2.1.29']
+    branches: [main, 'test/claude-v2-voice', 'test/claude-v2-window', 'fix/liquid-glass-wpf', 'fix/update-history-safety', 'feat/safe-cleanup-lyrics', 'feat/offline-pet-progress', 'fix/update-progress-notices', 'feat/system-insights', 'fix/diagnostics-design', 'feat/claude-slider-v2', 'feat/claude-custom-commands', 'feat/commands-redesign', 'feat/commands-actions', 'feat/commands-complete', 'fix/commands-menu-design', 'feat/remove-claude-command-templates', 'feat/windows-cleanup-tools', 'release/v2.1.29', 'feat/integrated-windows-tools', 'release/v2.1.30']
   pull_request:
     branches: [main]
 
@@ -56,6 +56,11 @@ jobs:
         if: github.ref == 'refs/heads/fix/diagnostics-design'
         shell: pwsh
         run: .\tests\SmokeToolsDashboard.ps1
+      - name: Test external tool package safeguards
+        shell: pwsh
+        run: |
+          dotnet run --project .\tests\ExternalWindowsToolsTests\ExternalWindowsToolsTests.csproj -c Release -- --official-packages
+          if ($LASTEXITCODE -ne 0) { throw 'External tool safeguards failed' }
       - name: Test WPF glass frame setup
         shell: pwsh
         run: |
@@ -180,7 +185,7 @@ jobs:
           dotnet run --project .\tests\UpdateSafetyTests\UpdateSafetyTests.csproj -c Release
           if ($LASTEXITCODE -ne 0) { throw 'Update safety tests failed' }
       - name: Package experimental build for manual testing
-        if: github.ref == 'refs/heads/feat/system-insights' || github.ref == 'refs/heads/fix/diagnostics-design'
+        if: github.ref == 'refs/heads/feat/system-insights' || github.ref == 'refs/heads/fix/diagnostics-design' || github.ref == 'refs/heads/feat/integrated-windows-tools'
         shell: pwsh
         run: |
           $out = '.\dist\experimental-test'
@@ -203,12 +208,13 @@ jobs:
           ЭКСПЕРИМЕНТАЛЬНАЯ ТЕСТОВАЯ СБОРКА — не официальный выпуск и не обновление через программу.
           Дизайн инструментов и новые функции не испытаны на реальном ПК; сначала тестируйте на виртуальной машине или отдельной тестовой учётной записи без важных данных.
           Программа запрашивает права администратора. Установка и удаление программ, процессы и настройки CPU могут затронуть данные и работу системы.
+          Внешние Win11Debloat, WinUtil и Tiny11 Builder запускаются отдельно и могут менять систему; для пробы их интерфейсов используй тестовую Windows или виртуальную машину и не применяй системные изменения.
           Не заменяйте установленную рабочую копию. Сохраните оба EXE рядом. Для голоса запускайте DesktopPet.exe напрямую и храните DLL и VoiceModel рядом.
           Экспериментальный мониторинг требует отдельного официального PresentMon 2.6.0 x64. Проверка хеша EXE не проверяет DLL и модель.
           Онлайн-рейтинг, настройки прерываний, эксклюзивное резервирование ядер и готовые профили отдельных игр не реализованы.
           '@ | Set-Content -LiteralPath (Join-Path $out 'ПРОЧИТАЙ-МЕНЯ.txt') -Encoding UTF8
       - name: Upload experimental build artifact
-        if: github.ref == 'refs/heads/feat/system-insights' || github.ref == 'refs/heads/fix/diagnostics-design'
+        if: github.ref == 'refs/heads/feat/system-insights' || github.ref == 'refs/heads/fix/diagnostics-design' || github.ref == 'refs/heads/feat/integrated-windows-tools'
         uses: actions/upload-artifact@v4
         with:
           name: CacheTrim-experimental-${{ github.sha }}
