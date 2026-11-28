@@ -58,5 +58,13 @@ try {
             } finally { ExternalWindowsTools.DisposeLocks(held); }
         }
     }
+    string emptyError = ExternalWindowsTools.DescribeFailure("test", "загрузка", new Exception(""));
+    Require(emptyError.Contains("загрузка") && emptyError.Contains("Система не предоставила описание") && emptyError.Contains("Exception") && emptyError.Contains("0x"), "Empty errors must remain diagnosable");
+    if (args.Contains("--preflight")) {
+        foreach (var tool in new[] { ExternalWindowsTools.Tool.Win11Debloat, ExternalWindowsTools.Tool.WinUtil }) {
+            await ExternalWindowsTools.VerifyPreparationAsync(tool);
+            Console.WriteLine("Protected download and preparation passed: " + tool);
+        }
+    }
     Console.WriteLine("External tool safeguards passed.");
 } finally { try { Directory.Delete(root, true); } catch { } }
