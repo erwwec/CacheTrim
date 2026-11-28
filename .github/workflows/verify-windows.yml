@@ -219,6 +219,16 @@ jobs:
           Экспериментальный мониторинг требует отдельного официального PresentMon 2.6.0 x64. Проверка хеша EXE не проверяет DLL и модель.
           Онлайн-рейтинг, настройки прерываний, эксклюзивное резервирование ядер и готовые профили отдельных игр не реализованы.
           '@ | Set-Content -LiteralPath (Join-Path $out 'ПРОЧИТАЙ-МЕНЯ.txt') -Encoding UTF8
+      - name: Upload smaller diagnostic build
+        if: github.ref == 'refs/heads/fix/external-tools-diagnostics'
+        uses: actions/upload-artifact@v4
+        with:
+          name: CacheTrim-diagnostic-only-${{ github.sha }}
+          path: |
+            dist/experimental-test/CacheTrim.exe
+            dist/experimental-test/CacheTrim.exe.sha256
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload experimental build artifact
         if: github.ref == 'refs/heads/feat/system-insights' || github.ref == 'refs/heads/fix/diagnostics-design' || github.ref == 'refs/heads/feat/integrated-windows-tools' || github.ref == 'refs/heads/feat/phonebox-launcher' || github.ref == 'refs/heads/fix/external-tools-diagnostics'
         uses: actions/upload-artifact@v4
