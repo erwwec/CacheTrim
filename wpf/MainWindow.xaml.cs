@@ -153,6 +153,7 @@ public partial class MainWindow : Window
         AddNav("Оптимизация", "⚙", "optimize");
         AddNav("Расширенные", "⚡", "advanced");
         AddNav("Питомец", "◆", "pet");
+        AddNav("PhoneBox", "▣", "phonebox");
         AddNav("Автозагрузка", "⏻", "startup");
         AddNav("Журнал", "≡", "log");
         AddNav("Что нового", "✦", "whatsnew");
@@ -195,6 +196,7 @@ public partial class MainWindow : Window
             case "advanced": ShowAdvanced(); break;
             case "windows-cleanup": ShowWindowsCleanup(); break;
             case "pet": ShowPet(); break;
+            case "phonebox": ShowPhoneBox(); break;
             case "startup": ShowStartup(); break;
             case "log": ShowLog(); break;
             case "settings": ShowSettings(); break;
