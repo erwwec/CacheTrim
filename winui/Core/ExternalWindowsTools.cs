@@ -27,18 +27,26 @@ internal static class ExternalWindowsTools
     };
 
     // Call only after the user has explicitly approved download and launch.
-    internal static async Task LaunchAsync(Tool tool)
+    internal static Task LaunchAsync(Tool tool) => PrepareAndLaunchAsync(tool, true);
+
+    // Test-only preflight uses the same protected download and extraction path but never runs the tool.
+    internal static Task VerifyPreparationAsync(Tool tool) => PrepareAndLaunchAsync(tool, false);
+
+    private static async Task PrepareAndLaunchAsync(Tool tool, bool launch)
     {
         var definition = Get(tool);
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException("Нужна Windows x64.");
         string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "CacheTrim-External-" + Guid.NewGuid().ToString("N"));
-        CreateRestrictedDirectory(root);
         var locks = new List<FileStream>();
-        bool started = false;
+        bool started = false, rootCreated = false;
+        string stage = "создание защищённой папки";
         try
         {
+            CreateRestrictedDirectory(root);
+            rootCreated = true;
             CheckNoReparse(root);
             string package = Path.Combine(root, "download.bin");
+            stage = "загрузка пакета";
             using (var client = new HttpClient { Timeout = TimeSpan.FromMinutes(20) })
             {
                 client.DefaultRequestHeaders.UserAgent.ParseAdd("CacheTrim/" + AppInfo.Version);
@@ -50,10 +58,12 @@ internal static class ExternalWindowsTools
                 using var output = new FileStream(package, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 await CopyBoundedAsync(source, output, definition.MaxBytes);
             }
+            stage = "проверка контрольной суммы";
             using (var archive = new FileStream(package, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 if (!HashMatches(archive, definition.Sha256)) throw new InvalidDataException("Контрольная сумма не совпала. Запуск отменён.");
                 archive.Position = 0;
+                stage = "подготовка файлов";
                 string extract = Path.Combine(root, "files");
                 Directory.CreateDirectory(extract);
                 CheckNoReparse(extract);
@@ -66,6 +76,8 @@ internal static class ExternalWindowsTools
                 string executable = SafePath(extract, definition.EntryPoint);
                 if (!File.Exists(executable)) throw new InvalidDataException("В пакете отсутствует программа запуска.");
                 CheckNoReparse(Path.GetDirectoryName(executable)!);
+                if (!launch) return; // Tests verify preparation only; external tools are not executed.
+                stage = "запуск программы";
                 ProcessStartInfo start;
                 if (executable.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
                 {
@@ -84,7 +96,17 @@ internal static class ExternalWindowsTools
                 });
             }
         }
-        finally { if (!started) { DisposeLocks(locks); TryDelete(root); } }
+        catch (Exception ex)
+        {
+            throw new InvalidOperationException(DescribeFailure(definition.Name, stage, ex), ex);
+        }
+        finally { if (!started) { DisposeLocks(locks); if (rootCreated) TryDelete(root); } }
+    }
+
+    internal static string DescribeFailure(string name, string stage, Exception error)
+    {
+        string detail = string.IsNullOrWhiteSpace(error.Message) ? "Система не предоставила описание." : error.Message.Trim();
+        return $"Не удалось открыть {name}. Этап: {stage}.\n{detail}\nТип: {error.GetType().Name}; код: 0x{unchecked((uint)error.HResult):X8}.";
     }
 
     internal static async Task CopyBoundedAsync(Stream source, Stream output, long maxBytes)
