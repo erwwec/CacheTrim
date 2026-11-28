@@ -378,7 +378,14 @@ public partial class MainWindow : Window
         _busy = true;
         SetStatus(label);
         try { await action(); SetStatus("операция завершена"); }
-        catch (Exception ex) { App.Log("ошибка: " + ex.Message); MessageBox.Show(this, ex.Message, "CacheTrim", MessageBoxButton.OK, MessageBoxImage.Error); SetStatus("операция завершилась с ошибкой"); }
+        catch (Exception ex)
+        {
+            string detail = string.IsNullOrWhiteSpace(ex.Message) ? "Система не предоставила описание ошибки." : ex.Message;
+            string message = detail + "\n\nТип: " + ex.GetType().Name + "; код: 0x" + unchecked((uint)ex.HResult).ToString("X8") + ".";
+            App.Log("ошибка: " + message.Replace("\n", " ").Replace("\r", " "));
+            MessageBox.Show(this, message, "CacheTrim — ошибка", MessageBoxButton.OK, MessageBoxImage.Error);
+            SetStatus("операция завершилась с ошибкой");
+        }
         finally { _busy = false; }
     }
 
