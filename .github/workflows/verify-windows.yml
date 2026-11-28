@@ -2,7 +2,7 @@ name: Verify Windows build
 
 on:
   push:
-    branches: [main, 'test/claude-v2-voice', 'test/claude-v2-window', 'fix/liquid-glass-wpf', 'fix/update-history-safety', 'feat/safe-cleanup-lyrics', 'feat/offline-pet-progress', 'fix/update-progress-notices', 'feat/system-insights', 'fix/diagnostics-design', 'feat/claude-slider-v2', 'feat/claude-custom-commands', 'feat/commands-redesign', 'feat/commands-actions', 'feat/commands-complete', 'fix/commands-menu-design', 'feat/remove-claude-command-templates', 'feat/windows-cleanup-tools', 'release/v2.1.29']
+    branches: [main, 'test/claude-v2-voice', 'test/claude-v2-window', 'fix/liquid-glass-wpf', 'fix/update-history-safety', 'feat/safe-cleanup-lyrics', 'feat/offline-pet-progress', 'fix/update-progress-notices', 'feat/system-insights', 'fix/diagnostics-design', 'feat/claude-slider-v2', 'feat/claude-custom-commands', 'feat/commands-redesign', 'feat/commands-actions', 'feat/commands-complete', 'fix/commands-menu-design', 'feat/remove-claude-command-templates', 'feat/windows-cleanup-tools', 'release/v2.1.29', 'feat/integrated-windows-tools']
   pull_request:
     branches: [main]
 
@@ -56,6 +56,11 @@ jobs:
         if: github.ref == 'refs/heads/fix/diagnostics-design'
         shell: pwsh
         run: .\tests\SmokeToolsDashboard.ps1
+      - name: Test external tool package safeguards
+        shell: pwsh
+        run: |
+          dotnet run --project .\tests\ExternalWindowsToolsTests\ExternalWindowsToolsTests.csproj -c Release
+          if ($LASTEXITCODE -ne 0) { throw 'External tool safeguards failed' }
       - name: Test WPF glass frame setup
         shell: pwsh
         run: |
