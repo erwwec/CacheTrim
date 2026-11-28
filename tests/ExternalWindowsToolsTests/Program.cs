@@ -37,5 +37,26 @@ try {
         var def = ExternalWindowsTools.Get(tool);
         Require(def.Url.StartsWith("https://github.com/", StringComparison.Ordinal) && def.Sha256.Length == 64, "Official pinned source");
     }
+    if (args.Contains("--official-packages")) {
+        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(10) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("CacheTrim-Tests/1.0");
+        foreach (ExternalWindowsTools.Tool tool in Enum.GetValues<ExternalWindowsTools.Tool>()) {
+            var def = ExternalWindowsTools.Get(tool);
+            using var response = await client.GetAsync(def.Url, HttpCompletionOption.ResponseHeadersRead);
+            response.EnsureSuccessStatusCode();
+            using var source = await response.Content.ReadAsStreamAsync();
+            using var package = new MemoryStream();
+            await ExternalWindowsTools.CopyBoundedAsync(source, package, def.MaxBytes);
+            package.Position = 0;
+            Require(ExternalWindowsTools.HashMatches(package, def.Sha256), "Official package hash: " + def.Name);
+            if (!def.IsZip) continue;
+            package.Position = 0;
+            string unpack = Path.Combine(root, tool.ToString()); Directory.CreateDirectory(unpack);
+            try {
+                ExternalWindowsTools.ExtractLocked(package, unpack, held);
+                Require(File.Exists(ExternalWindowsTools.SafePath(unpack, def.EntryPoint)), "Official entry point: " + def.Name);
+            } finally { ExternalWindowsTools.DisposeLocks(held); }
+        }
+    }
     Console.WriteLine("External tool safeguards passed.");
 } finally { try { Directory.Delete(root, true); } catch { } }
