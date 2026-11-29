@@ -38,6 +38,8 @@ internal static class CustomCommands
         return string.Join(" ", new string(input.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
     internal static string[] SupportedVoicePhrases(IEnumerable<string> phrases, Func<string, bool> isKnown) => phrases.Where(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(isKnown)).ToArray();
+    // Include optional prefix/suffix combinations, not only base phrases, in the voice grammar.
+    internal static string[] VoicePhrases(IEnumerable<CustomCommand> commands) => commands.Where(c => c.Enabled).SelectMany(Variants).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     private static List<string> NormalizeLines(List<string>? values, int max, bool required)
     {
         if (values == null || values.Count > max || (required && values.Count == 0)) throw new InvalidDataException(required ? "Добавь от 1 до 10 фраз активации." : "Добавь не более 5 необязательных фраз.");

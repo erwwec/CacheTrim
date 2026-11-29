@@ -28,7 +28,8 @@ public partial class MainWindow
         VoiceCommandSession? session = null;
         try
         {
-            var customPhrases = _customCommands.Where(c => c.Enabled).SelectMany(c => c.Phrases).ToArray();
+            var customPhrases = CustomCommands.VoicePhrases(_customCommands);
+            string voiceWarning = "";
             session = new VoiceCommandSession(customPhrases, (text, confidence, error) =>
             {
                 if (Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished) return;
@@ -36,15 +37,19 @@ public partial class MainWindow
                 {
                     if (_isClosing || !_experimentalModel || !ReferenceEquals(_voiceSession, session)) return;
                     StopVoice();
-                    if (error != null) { AssistantVoiceStatus.Text = error; return; }
+                    if (error != null) { AssistantVoiceStatus.Text = error + voiceWarning; return; }
                     if (!TryRunLocalPhrase(text, confidence, true)) AssistantVoiceStatus.Text = "Команда не распознана. Попробуй ещё раз или введи текст.";
                 })); } catch (InvalidOperationException) { }
             });
             _voiceSession = session;
             UpdateAssistantBadge();
-            AssistantVoiceStatus.Text = session.IgnoredPhrases.Count > 0
-                ? "Слушаю. Некоторые свои фразы не поддерживаются голосовой моделью; их можно ввести текстом."
-                : "Слушаю одну команду…";
+            if (session.IgnoredPhrases.Count > 0)
+            {
+                string examples = string.Join("», «", session.IgnoredPhrases.Take(3));
+                string more = session.IgnoredPhrases.Count > 3 ? " и другие" : "";
+                voiceWarning = " Модель не знает слова во фразах: «" + examples + "»" + more + ". Они доступны текстом. Для голоса добавь другую фразу, например «открой чат» вместо «открой дискорд».";
+            }
+            AssistantVoiceStatus.Text = "Слушаю одну команду. Произнеси фразу целиком и сделай паузу." + voiceWarning;
             AssistantListenButton.Content = "Остановить прослушивание";
             session.Start();
         }
