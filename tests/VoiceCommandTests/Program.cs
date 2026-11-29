@@ -26,3 +26,10 @@ Check(WakeWordPhrase.MatchesOffline("джарвис") && WakeWordPhrase.MatchesO
 Check(!WakeWordPhrase.MatchesOffline("[unk] просто голос"), "offline wake unrelated text rejected");
 Check(EmergencyStopPhrase.MatchesOffline("[unk] стоп") && EmergencyStopPhrase.MatchesOffline("джарвис остановись"), "offline stop tokens recognized");
 Check(!EmergencyStopPhrase.MatchesOffline("неизвестный звук"), "offline stop unrelated text rejected");
+
+Check(!VoiceCommandRecognition.ShouldMatch(false, true), "quick commands ignore partial recognizer output");
+Check(VoiceCommandRecognition.ShouldMatch(true, true), "quick commands accept final recognizer output");
+Check(VoiceCommandRecognition.ShouldMatch(false, false), "wake and stop can still use partial results");
+Check(VoiceCommandRecognition.Normalize("прыгни [unk]") == null, "unknown suffix cannot be stripped to trigger command");
+Check(VoiceCommandRecognition.Normalize("[unk] прыгни") == null, "unknown prefix cannot be stripped to trigger command");
+Check(VoiceCommandRecognition.Normalize("  открой   чат ") == "открой чат", "complete supported phrase normalized");
