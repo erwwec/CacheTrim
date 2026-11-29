@@ -38,13 +38,17 @@ internal static class CustomCommands
         return string.Join(" ", new string(input.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
     }
     internal static string[] SupportedVoicePhrases(IEnumerable<string> phrases, Func<string, bool> isKnown) => phrases.Where(p => p.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(isKnown)).ToArray();
+    // Include optional prefix/suffix combinations, not only base phrases, in the voice grammar.
+    internal static string[] VoicePhrases(IEnumerable<CustomCommand> commands) => commands.Where(c => c.Enabled).SelectMany(Variants).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     private static List<string> NormalizeLines(List<string>? values, int max, bool required)
     {
         if (values == null || values.Count > max || (required && values.Count == 0)) throw new InvalidDataException(required ? "Добавь от 1 до 10 фраз активации." : "Добавь не более 5 необязательных фраз.");
         var result = new List<string>();
         foreach (var value in values)
         {
-            if (value == null || value.Length > 80 || value.Any(char.IsControl)) throw new InvalidDataException("Фраза должна быть не длиннее 80 символов и без переносов.");
+            if (value == null) throw new InvalidDataException("Фраза не указана.");
+            if (value.Length > 80) throw new InvalidDataException("Фраза должна быть не длиннее 80 символов.");
+            if (value.Any(char.IsControl)) throw new InvalidDataException("Фраза не должна содержать переносы или управляющие символы.");
             string n = NormalizePhrase(value);
             if (n.Length == 0 || result.Contains(n, StringComparer.OrdinalIgnoreCase)) throw new InvalidDataException("Фраза пуста или повторяется.");
             result.Add(n);
@@ -71,7 +75,10 @@ internal static class CustomCommands
         var list = new List<CustomCommand>(); var phrases = new HashSet<string>(StringComparer.OrdinalIgnoreCase); var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var c in commands)
         {
-            if (c == null || string.IsNullOrWhiteSpace(c.Name) || c.Name.Trim().Length > 80 || c.Name.Any(char.IsControl)) throw new InvalidDataException("Укажи название до 80 символов.");
+            if (c == null) throw new InvalidDataException("Команда отсутствует.");
+            if (string.IsNullOrWhiteSpace(c.Name)) throw new InvalidDataException("Укажи название команды в поле «Название команды», например «Дискорд».");
+            if (c.Name.Trim().Length > 80) throw new InvalidDataException("Название команды должно быть не длиннее 80 символов.");
+            if (c.Name.Any(char.IsControl)) throw new InvalidDataException("Название команды не должно содержать переносы или управляющие символы.");
             var normalized = NormalizeLines(c.Phrases, 10, true); var optional = NormalizeLines(c.OptionalPhrases, 5, false);
             string id = string.IsNullOrEmpty(c.Id) ? Guid.NewGuid().ToString("N") : c.Id;
             if (!Guid.TryParseExact(id, "N", out _) || !ids.Add(id)) throw new InvalidDataException("Повторяющийся или неверный идентификатор команды.");
@@ -103,7 +110,11 @@ internal static class CustomCommands
             }
             var valid = c with { Name = c.Name.Trim(), Id = id, Phrases = normalized, OptionalPhrases = optional, Actions = actions };
             foreach (string v in Variants(valid))
-                if (v.Length > 80 || !phrases.Add(v) || VoiceCommandCatalog.Parse(v) != PetVoiceCommand.None) throw new InvalidDataException("Фраза или её вариант слишком длинный или совпадает с другой командой.");
+            {
+                if (v.Length > 80) throw new InvalidDataException("Фраза с необязательной фразой должна быть не длиннее 80 символов.");
+                if (!phrases.Add(v)) throw new InvalidDataException("Фраза или её вариант повторяется в списке команд.");
+                if (VoiceCommandCatalog.Parse(v) != PetVoiceCommand.None) throw new InvalidDataException("Фраза или её вариант совпадает со встроенной командой.");
+            }
             list.Add(valid);
             if (list.Count > 50) throw new InvalidDataException("Можно сохранить не более 50 команд.");
         }

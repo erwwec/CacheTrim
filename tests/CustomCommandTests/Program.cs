@@ -1,6 +1,7 @@
 using DesktopPet;
 void Check(bool ok, string name) { if (!ok) throw new Exception(name); Console.WriteLine("OK: " + name); }
 void Reject(Action f, string name) { try { f(); throw new Exception("Not rejected: " + name); } catch (InvalidDataException) { Console.WriteLine("OK: " + name); } }
+void RejectMessage(Action f, string part, string name) { try { f(); throw new Exception("Not rejected: " + name); } catch (InvalidDataException e) { Check(e.Message.Contains(part, StringComparison.Ordinal), name); } }
 var dir=Path.Combine(Path.GetTempPath(), "ClaudeCustomTest-"+Guid.NewGuid().ToString("N")); Directory.CreateDirectory(dir);
 try {
  var path=Path.Combine(dir,"commands.json"); var app=Path.Combine(dir,"game.exe"); var a=new CustomAction("app",app); var u=new CustomAction("url","https://example.org/game");
@@ -8,7 +9,19 @@ try {
  CustomCommands.Save(path,new[]{command});var loaded=CustomCommands.Load(path);Check(loaded.Count==1 && loaded[0].Actions.Count==2,"save and load action chain");
  Check(CustomCommands.Find(loaded,"ИГРА ЕСТЬ ВОПРОСЫ")!=null,"exact normalized matching");Check(CustomCommands.Find(loaded,"игра есть вопросы лишнее")==null,"no fuzzy execution");
  Check(CustomCommands.Find(loaded,"игра есть вопросы",.74f)==null,"reject low voice confidence");
- var supported=CustomCommands.SupportedVoicePhrases(new[]{"открой игру", "открой непонятноеслово"}, w => w is "открой" or "игру");
+  var discord = new CustomCommand("Дискорд", new(){"открой дискорд"}, true, new(){new("url", "https://discord.com/")});
+  var discordPath=Path.Combine(dir,"discord.json"); CustomCommands.Save(discordPath,new[]{discord});
+  Check(CustomCommands.Find(CustomCommands.Load(discordPath),"открой дискорд")!=null,"short Cyrillic phrase saves and matches");
+  RejectMessage(()=>CustomCommands.Validate(new[]{discord with {Name=" "}}),"Укажи название команды","missing title has specific message");
+  RejectMessage(()=>CustomCommands.Validate(new[]{discord with {Name=new string('a',81)}}),"Название команды должно быть не длиннее 80","long title has specific message");
+  Check(CustomCommands.Validate(new[]{discord with {Name=new string('a',80)}}).Count==1,"80-character title accepted");
+  RejectMessage(()=>CustomCommands.Validate(new[]{discord with {Phrases=new(){new string('a',81)}}}),"Фраза должна быть не длиннее 80","long phrase has specific message");
+  RejectMessage(()=>CustomCommands.Validate(new[]{discord,discord with {Name="Ещё"}}),"повторяется","duplicate phrase has specific message");
+  RejectMessage(()=>CustomCommands.Validate(new[]{discord with {Phrases=new(){"прыгни"}}}),"встроенной командой","built-in phrase has specific message");
+  var combined=CustomCommands.VoicePhrases(new[]{discord with {OptionalPhrases=new(){"пожалуйста"}},command with {Enabled=false}});
+  Check(combined.Contains("открой дискорд") && combined.Contains("пожалуйста открой дискорд") && combined.Contains("открой дискорд пожалуйста"),"all optional variants included in voice grammar");
+  Check(!combined.Contains("игра есть вопросы"),"disabled commands excluded from voice grammar");
+  var supported=CustomCommands.SupportedVoicePhrases(new[]{"открой игру", "открой непонятноеслово"}, w => w is "открой" or "игру");
  Check(supported.SequenceEqual(new[]{"открой игру"}),"skip only unsupported custom phrases for voice");
  Check(CustomCommands.Find(new[]{command with {Enabled=false}},"игра есть вопросы")==null,"disabled commands do not run");
  Reject(()=>CustomCommands.Validate(new[]{command, command with {Name="Другой"}}),"duplicate phrases");
@@ -55,5 +68,11 @@ try {
  var sequence=new List<string>(); await CustomCommandExecutor.RunAsync(new[]{u,new CustomAction("delay","5")},(step,ct)=>{sequence.Add(step.Type);return Task.CompletedTask;},CancellationToken.None); Check(sequence.SequenceEqual(new[]{"url","delay"}),"actions run in order");
  sequence.Clear(); try { await CustomCommandExecutor.RunAsync(new[]{u,new CustomAction("delay","5")},(step,ct)=>{sequence.Add(step.Type);throw new InvalidOperationException();},CancellationToken.None); } catch (InvalidOperationException) {} Check(sequence.SequenceEqual(new[]{"url"}),"failure stops later actions");
  using(var cts=new CancellationTokenSource()) { cts.Cancel(); try { await CustomCommandExecutor.RunAsync(new[]{u},(step,ct)=>throw new Exception("unexpected"),cts.Token); throw new Exception("cancel failed"); } catch (OperationCanceledException) { Console.WriteLine("OK: cancellation stops chain"); } }
+ using(var cts=new CancellationTokenSource()) {
+  var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var performed=new List<string>();
+  var running=CustomCommandExecutor.RunAsync(new[]{new CustomAction("delay","5"),u},async (step,ct)=>{ performed.Add(step.Type); started.TrySetResult(); await Task.Delay(TimeSpan.FromSeconds(10),ct); },cts.Token);
+  await started.Task; cts.Cancel();
+  try { await running; throw new Exception("running chain was not cancelled"); } catch (OperationCanceledException) { Check(performed.SequenceEqual(new[]{"delay"}),"cancellation during pause prevents later actions"); }
+ }
  File.WriteAllText(path,"{broken");Reject(()=>CustomCommands.Save(path,new[]{command}),"corrupt file not overwritten");Check(File.ReadAllText(path)=="{broken","preserve corrupt data");
 } finally { Directory.Delete(dir,true); }

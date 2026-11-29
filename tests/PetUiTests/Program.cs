@@ -30,6 +30,16 @@ internal static class Program
             var classic = sprite.Source;
             selector.SelectedIndex = 1;
             Check(Element("AssistantOpenButton").Visibility == Visibility.Visible, "assistant visible in V2");
+            // Switching away must cancel an in-flight custom chain immediately.
+            var cancellationField = type.GetField("_customCommandCancellation", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            using (var chainCancellation = new System.Threading.CancellationTokenSource())
+            {
+                cancellationField.SetValue(pet, chainCancellation);
+                selector.SelectedIndex = 0;
+                Check(chainCancellation.IsCancellationRequested, "switching away from V2 cancels custom chain");
+                cancellationField.SetValue(pet, null);
+            }
+            selector.SelectedIndex = 1;
             var sizes = (System.Windows.Controls.Slider)Element("SizeSlider");
             Check(sizes.Minimum == 50 && sizes.Maximum == 200 && sizes.TickFrequency == 5 && sizes.IsSnapToTickEnabled, "size slider supports 50 to 200 percent in 5 percent steps");
             sizes.Value = 50; Check((double)type.GetField("_uiScale", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(pet)! == 0.5, "50 percent size selected");
