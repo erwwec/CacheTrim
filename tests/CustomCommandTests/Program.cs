@@ -18,6 +18,9 @@ try {
   RejectMessage(()=>CustomCommands.Validate(new[]{discord with {Phrases=new(){new string('a',81)}}}),"Фраза должна быть не длиннее 80","long phrase has specific message");
   RejectMessage(()=>CustomCommands.Validate(new[]{discord,discord with {Name="Ещё"}}),"повторяется","duplicate phrase has specific message");
   RejectMessage(()=>CustomCommands.Validate(new[]{discord with {Phrases=new(){"прыгни"}}}),"встроенной командой","built-in phrase has specific message");
+  var combined=CustomCommands.VoicePhrases(new[]{discord with {OptionalPhrases=new(){"пожалуйста"}},command with {Enabled=false}});
+  Check(combined.Contains("открой дискорд") && combined.Contains("пожалуйста открой дискорд") && combined.Contains("открой дискорд пожалуйста"),"all optional variants included in voice grammar");
+  Check(!combined.Contains("игра есть вопросы"),"disabled commands excluded from voice grammar");
   var supported=CustomCommands.SupportedVoicePhrases(new[]{"открой игру", "открой непонятноеслово"}, w => w is "открой" or "игру");
  Check(supported.SequenceEqual(new[]{"открой игру"}),"skip only unsupported custom phrases for voice");
  Check(CustomCommands.Find(new[]{command with {Enabled=false}},"игра есть вопросы")==null,"disabled commands do not run");
@@ -65,5 +68,11 @@ try {
  var sequence=new List<string>(); await CustomCommandExecutor.RunAsync(new[]{u,new CustomAction("delay","5")},(step,ct)=>{sequence.Add(step.Type);return Task.CompletedTask;},CancellationToken.None); Check(sequence.SequenceEqual(new[]{"url","delay"}),"actions run in order");
  sequence.Clear(); try { await CustomCommandExecutor.RunAsync(new[]{u,new CustomAction("delay","5")},(step,ct)=>{sequence.Add(step.Type);throw new InvalidOperationException();},CancellationToken.None); } catch (InvalidOperationException) {} Check(sequence.SequenceEqual(new[]{"url"}),"failure stops later actions");
  using(var cts=new CancellationTokenSource()) { cts.Cancel(); try { await CustomCommandExecutor.RunAsync(new[]{u},(step,ct)=>throw new Exception("unexpected"),cts.Token); throw new Exception("cancel failed"); } catch (OperationCanceledException) { Console.WriteLine("OK: cancellation stops chain"); } }
+ using(var cts=new CancellationTokenSource()) {
+  var started=new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously); var performed=new List<string>();
+  var running=CustomCommandExecutor.RunAsync(new[]{new CustomAction("delay","5"),u},async (step,ct)=>{ performed.Add(step.Type); started.TrySetResult(); await Task.Delay(TimeSpan.FromSeconds(10),ct); },cts.Token);
+  await started.Task; cts.Cancel();
+  try { await running; throw new Exception("running chain was not cancelled"); } catch (OperationCanceledException) { Check(performed.SequenceEqual(new[]{"delay"}),"cancellation during pause prevents later actions"); }
+ }
  File.WriteAllText(path,"{broken");Reject(()=>CustomCommands.Save(path,new[]{command}),"corrupt file not overwritten");Check(File.ReadAllText(path)=="{broken","preserve corrupt data");
 } finally { Directory.Delete(dir,true); }

@@ -17,14 +17,17 @@ internal sealed class VoiceCommandSession : IDisposable
     {
         _completed = completed;
         var custom = new HashSet<string>(customPhrases, StringComparer.OrdinalIgnoreCase);
-        _session = new OfflineKeywordSession(VoiceCommandCatalog.Phrases, text => VoiceCommandCatalog.Parse(Normalize(text)) != PetVoiceCommand.None || custom.Contains(CustomCommands.NormalizePhrase(Normalize(text))),
+        _session = new OfflineKeywordSession(VoiceCommandCatalog.Phrases, text =>
+            {
+                string? phrase = VoiceCommandRecognition.Normalize(text);
+                return phrase != null && (VoiceCommandCatalog.Parse(phrase) != PetVoiceCommand.None || custom.Contains(CustomCommands.NormalizePhrase(phrase)));
+            },
             (ok, text) =>
             {
                 if (Interlocked.Exchange(ref _finished, 1) != 0) return;
-                _completed(ok ? Normalize(text) : null, ok ? 1 : 0, ok ? null : "Микрофон или локальное распознавание остановились.");
-            }, customPhrases);
+                _completed(ok ? VoiceCommandRecognition.Normalize(text) : null, ok ? 1 : 0, ok ? null : "Микрофон или локальное распознавание остановились.");
+            }, customPhrases, finalOnly: true);
     }
-    private static string Normalize(string? text) => string.Join(" ", (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Where(x => x != "[unk]"));
     public void Start()
     {
         _session.Start();

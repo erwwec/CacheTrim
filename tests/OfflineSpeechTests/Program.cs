@@ -8,6 +8,13 @@ foreach (var phrase in WakeWordPhrase.Phrases.Concat(EmergencyStopPhrase.Phrases
   foreach (string word in phrase.Split(' ', StringSplitOptions.RemoveEmptyEntries))
     Check(VoskNative.FindWord(model, word) >= 0, "model dictionary includes " + word);
 Check(VoskNative.FindWord(model, "несуществующеесловоазбука") < 0, "unknown word rejected");
+var custom = new CustomCommand("Чат", new(){"открой чат"}, true, new(){new("url", "https://example.org/")}) { OptionalPhrases = new(){"пожалуйста"} };
+var variants = CustomCommands.VoicePhrases(new[]{custom});
+var supported = CustomCommands.SupportedVoicePhrases(variants, word => VoskNative.FindWord(model, word) >= 0);
+Check(supported.Contains("пожалуйста открой чат") && supported.Contains("открой чат пожалуйста"), "voice model accepts both optional variants");
+using (var customRecognizer = VoskNative.Create(model, JsonSerializer.Serialize(VoiceCommandCatalog.Phrases.Concat(supported).Append("[unk]").ToArray(), new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping })))
+    Check(VoskNative.Accept(customRecognizer, new byte[3200], 3200) >= 0, "recognizer accepts grammar with custom optional variants");
+
 foreach (var phrases in new[] { WakeWordPhrase.Phrases, EmergencyStopPhrase.Phrases, VoiceCommandCatalog.Phrases })
 {
     string grammar = JsonSerializer.Serialize(phrases.Append("[unk]").ToArray(), new JsonSerializerOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping });

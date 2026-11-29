@@ -28,3 +28,16 @@ internal static class VoiceCommandCatalog
         return Commands.TryGetValue(normalized, out var command) ? command : PetVoiceCommand.None;
     }
 }
+
+// Quick commands must match a complete utterance; unknown words must not be discarded.
+// Wake word and emergency stop remain partial-result enabled for responsiveness.
+internal static class VoiceCommandRecognition
+{
+    internal static bool ShouldMatch(bool isFinal, bool finalOnly) => isFinal || !finalOnly;
+    internal static string? Normalize(string? text)
+    {
+        var words = (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0 || words.Any(word => word.Equals("[unk]", StringComparison.OrdinalIgnoreCase))) return null;
+        return string.Join(" ", words);
+    }
+}

@@ -13,6 +13,7 @@ internal sealed class OfflineKeywordSession : IDisposable
 {
     private readonly object _gate = new();
     private readonly Func<string?, bool> _matches;
+    private readonly bool _finalOnly;
     private readonly Action<bool, string?> _callback;
     private readonly VoskNative.ModelHandle _model;
     private readonly VoskNative.RecognizerHandle _recognizer;
@@ -23,9 +24,9 @@ internal sealed class OfflineKeywordSession : IDisposable
     internal OfflineKeywordSession(string[] phrases, Func<string?, bool> matches, Action<bool> callback)
         : this(phrases, matches, (matched, _) => callback(matched)) { }
 
-    internal OfflineKeywordSession(string[] phrases, Func<string?, bool> matches, Action<bool, string?> callback, string[]? optionalPhrases = null)
+    internal OfflineKeywordSession(string[] phrases, Func<string?, bool> matches, Action<bool, string?> callback, string[]? optionalPhrases = null, bool finalOnly = false)
     {
-        _matches = matches; _callback = callback;
+        _matches = matches; _callback = callback; _finalOnly = finalOnly;
         string path = Path.Combine(AppContext.BaseDirectory, "VoiceModel", "vosk-model-small-ru-0.22");
         if (!File.Exists(Path.Combine(path, "am", "final.mdl")))
             throw new InvalidOperationException("Локальная русская модель не найдена. Распакуй весь архив и держи папку VoiceModel рядом с DesktopPet.exe.");
@@ -60,11 +61,16 @@ internal sealed class OfflineKeywordSession : IDisposable
             if (Volatile.Read(ref _disposed) != 0 || Volatile.Read(ref _finished) != 0) return;
             try
             {
-                bool final = VoskNative.Accept(_recognizer, e.Buffer, e.BytesRecorded) != 0;
-                using var json = JsonDocument.Parse(VoskNative.Result(_recognizer, final));
-                string field = final ? "text" : "partial";
-                recognized = json.RootElement.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
-                matched = _matches(recognized);
+                int result = VoskNative.Accept(_recognizer, e.Buffer, e.BytesRecorded);
+                if (result < 0) throw new InvalidOperationException("Ошибка локального распознавания.");
+                bool final = result == 1;
+                if (VoiceCommandRecognition.ShouldMatch(final, _finalOnly))
+                {
+                    using var json = JsonDocument.Parse(VoskNative.Result(_recognizer, final));
+                    string field = final ? "text" : "partial";
+                    recognized = json.RootElement.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+                    matched = _matches(recognized);
+                }
             }
             catch { failed = true; }
         }
