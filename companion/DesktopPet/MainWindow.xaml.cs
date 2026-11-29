@@ -450,7 +450,7 @@ public partial class MainWindow : Window
     {
         if (_initializing || ModelSelector.SelectedIndex < 0) return;
         _experimentalModel = ModelSelector.SelectedIndex == 1;
-        if (!_experimentalModel) { _assistantWindow?.Hide(); DisableWakeWord(); StopVoice(); StopCloud(); _conversation.Clear(); AssistantContext.IsChecked = false; }
+        if (!_experimentalModel) { _customCommandCancellation?.Cancel(); _assistantWindow?.Hide(); DisableWakeWord(); StopVoice(); StopCloud(); _conversation.Clear(); AssistantContext.IsChecked = false; }
         AssistantOpenButton.Visibility = _experimentalModel ? Visibility.Visible : Visibility.Collapsed;
         PetSprite.Source = SpriteFor(_activity, _miniSceneActive);
         SaveSettings();
